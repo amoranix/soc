@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phishing Risk Analyzer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #F2F2F7;
+    --card: #FFFFFF;
+    --card2: #F9F9F9;
+    --border: rgba(60,60,67,0.13);
+    --text-primary: #1C1C1E;
+    --text-secondary: #6E6E73;
+    --text-tertiary: #AEAEB2;
+    --accent: #007AFF;
+    --green: #34C759;
+    --orange: #FF9500;
+    --red: #FF3B30;
+    --yellow: #FFCC00;
+    --separator: rgba(60,60,67,0.12);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1C1C1E;
+      --card: #2C2C2E;
+      --card2: #3A3A3C;
+      --border: rgba(255,255,255,0.08);
+      --text-primary: #FFFFFF;
+      --text-secondary: #AEAEB2;
+      --text-tertiary: #636366;
+      --separator: rgba(255,255,255,0.1);
+    }
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    padding: 0 0 60px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* TOP NAV */
+  .nav {
+    background: rgba(242,242,247,0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 0.5px solid var(--separator);
+    padding: 16px 20px 14px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    .nav { background: rgba(28,28,30,0.85); }
+  }
+  .nav-icon {
+    width: 34px; height: 34px;
+    background: var(--red);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .nav-icon svg { width: 18px; height: 18px; }
+  .nav-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text-primary); }
+  .nav-subtitle { font-size: 12px; color: var(--text-secondary); }
+
+  /* LAYOUT */
+  .container { max-width: 680px; margin: 0 auto; padding: 20px 16px 0; }
+
+  /* SECTION HEADERS */
+  .section-header {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    margin: 24px 0 8px 4px;
+  }
+
+  /* CARD */
+  .card {
+    background: var(--card);
+    border-radius: 14px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+
+  /* INDICATOR ROW */
+  .indicator {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 12px 16px;
+    cursor: pointer;
+    transition: background 0.1s;
+    user-select: none;
+  }
+  .indicator:active { background: var(--card2); }
+  .indicator + .indicator { border-top: 0.5px solid var(--separator); }
+
+  .ind-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+
+  .ind-badge {
+    width: 36px; height: 36px;
+    border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: transform 0.15s;
+  }
+  .ind-badge svg { width: 18px; height: 18px; }
+
+  .ind-text { flex: 1; min-width: 0; }
+  .ind-title { font-size: 15px; font-weight: 500; color: var(--text-primary); line-height: 1.3; }
+  .ind-desc { font-size: 12px; color: var(--text-secondary); margin-top: 1px; line-height: 1.3; }
+
+  /* TOGGLE */
+  .toggle-wrap { flex-shrink: 0; }
+  .toggle {
+    position: relative;
+    width: 51px; height: 31px;
+    display: block;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .toggle-track {
+    position: absolute; inset: 0;
+    background: #E5E5EA;
+    border-radius: 100px;
+    transition: background 0.2s;
+  }
+  @media (prefers-color-scheme: dark) {
+    .toggle-track { background: #39393D; }
+  }
+  .toggle-thumb {
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 27px; height: 27px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  }
+  .toggle input:checked ~ .toggle-track { background: var(--accent); }
+  .toggle input:checked ~ .toggle-thumb { transform: translateX(20px); }
+
+  /* SEVERITY BADGE colors */
+  .sev-critical .ind-badge { background: #FFECEB; }
+  .sev-high .ind-badge { background: #FFF4E6; }
+  .sev-medium .ind-badge { background: #FFFBE6; }
+  .sev-low .ind-badge { background: #EBF8EF; }
+
+  .sev-critical .ind-badge svg { color: var(--red); }
+  .sev-high .ind-badge svg { color: var(--orange); }
+  .sev-medium .ind-badge svg { color: var(--yellow); }
+  .sev-low .ind-badge svg { color: var(--green); }
+
+  /* WEIGHT PILL */
+  .weight-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 20px;
+    letter-spacing: 0.1px;
+    flex-shrink: 0;
+  }
+  .sev-critical .weight-pill { background: #FFECEB; color: #CC3026; }
+  .sev-high .weight-pill { background: #FFF4E6; color: #CC7800; }
+  .sev-medium .weight-pill { background: #FFFBE6; color: #AA8800; }
+  .sev-low .weight-pill { background: #EBF8EF; color: #248A3D; }
+
+  /* RESULT CARD */
+  #result-card {
+    background: var(--card);
+    border-radius: 18px;
+    padding: 24px 20px;
+    margin-top: 24px;
+    border: 0.5px solid var(--separator);
+    opacity: 0;
+    max-height: 0;
+    overflow: hidden;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-top: 0;
+    transform: translateY(12px);
+    transition: opacity 0.4s, transform 0.4s, max-height 0.5s ease, padding 0.4s, margin-top 0.4s;
+  }
+  #result-card.visible {
+    opacity: 1;
+    max-height: 3000px;
+    overflow: visible;
+    padding: 24px 20px;
+    margin-top: 24px;
+    transform: none;
+  }
+
+  .result-top {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding-bottom: 20px;
+    border-bottom: 0.5px solid var(--separator);
+    margin-bottom: 20px;
+  }
+
+  /* SCORE RING */
+  .score-ring-wrap { position: relative; width: 90px; height: 90px; flex-shrink: 0; }
+  .score-ring-wrap svg { width: 90px; height: 90px; transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: var(--separator); stroke-width: 7; }
+  .ring-fill { fill: none; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 0.8s cubic-bezier(0.4,0,0.2,1), stroke 0.4s; }
+  .score-num {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .score-val { font-size: 26px; font-weight: 700; letter-spacing: -1px; }
+  .score-label { font-size: 10px; color: var(--text-secondary); font-weight: 500; letter-spacing: 0.2px; margin-top: -1px; }
+
+  .result-meta { flex: 1; }
+  .result-level {
+    font-size: 22px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 4px;
+  }
+  .result-confidence {
+    display: flex; align-items: center; gap: 6px; margin-bottom: 10px;
+  }
+  .conf-label { font-size: 13px; color: var(--text-secondary); }
+  .conf-bar-wrap { flex: 1; height: 5px; background: var(--separator); border-radius: 100px; overflow: hidden; }
+  .conf-bar { height: 100%; border-radius: 100px; transition: width 0.6s cubic-bezier(0.4,0,0.2,1); }
+  .conf-pct { font-size: 13px; font-weight: 600; }
+
+  .result-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .result-badge {
+    font-size: 11px; font-weight: 600;
+    padding: 3px 9px; border-radius: 20px;
+    letter-spacing: 0.1px;
+  }
+
+  /* RECOMMENDATION */
+  .rec-wrap {
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .rec-icon { flex-shrink: 0; margin-top: 1px; }
+  .rec-icon svg { width: 22px; height: 22px; }
+  .rec-body {}
+  .rec-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .rec-text { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+
+  .active-count-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 20px;
+    padding: 12px 16px;
+    background: var(--card2);
+    border-radius: 12px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .active-count-bar strong { color: var(--text-primary); font-weight: 600; }
+
+  /* ANALYZE BUTTON */
+  .analyze-btn {
+    width: 100%;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 13px;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    padding: 15px;
+    margin-top: 16px;
+    cursor: pointer;
+    letter-spacing: -0.2px;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  .analyze-btn:hover { opacity: 0.88; }
+  .analyze-btn:active { transform: scale(0.98); opacity: 0.8; }
+
+  .reset-btn {
+    width: 100%;
+    background: transparent;
+    color: var(--accent);
+    border: 0.5px solid rgba(0,122,255,0.3);
+    border-radius: 13px;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    padding: 13px;
+    margin-top: 8px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .reset-btn:hover { opacity: 0.7; }
+
+  /* VALIDATION ALERT */
+  #validation-alert {
+    display: none;
+    background: #FFECEB;
+    border: 0.5px solid rgba(255,59,48,0.25);
+    border-radius: 13px;
+    padding: 14px 16px;
+    margin-top: 12px;
+  }
+  #validation-alert.visible { display: flex; gap: 12px; align-items: flex-start; }
+  .val-icon { flex-shrink: 0; margin-top: 1px; }
+  .val-body {}
+  .val-title { font-size: 14px; font-weight: 600; color: #CC3026; margin-bottom: 6px; }
+  .val-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .val-chip {
+    font-size: 12px; font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: white;
+    color: #CC3026;
+    border: 0.5px solid rgba(255,59,48,0.3);
+  }
+  @media (prefers-color-scheme: dark) {
+    #validation-alert { background: rgba(255,59,48,0.12); border-color: rgba(255,59,48,0.3); }
+    .val-chip { background: rgba(255,59,48,0.15); color: #FF6961; border-color: rgba(255,59,48,0.3); }
+  }
+  .section-missing {
+    outline: 1.5px solid rgba(255,59,48,0.4);
+    border-radius: 14px;
+    animation: shake 0.4s ease;
+  }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20% { transform: translateX(-5px); }
+    40% { transform: translateX(5px); }
+    60% { transform: translateX(-3px); }
+    80% { transform: translateX(3px); }
+  }
+
+  .checked-row .ind-badge { transform: scale(1.08); }
+
+  /* ALL-CLEAR ROW */
+  .allclear-row {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 13px 16px;
+    cursor: pointer;
+    user-select: none;
+    border-top: 1px dashed rgba(52,199,89,0.35);
+    transition: background 0.1s;
+  }
+  .allclear-row:active { background: #F0FBF3; }
+  .allclear-badge {
+    width: 36px; height: 36px;
+    border-radius: 9px;
+    background: #EBF8EF;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: transform 0.15s;
+  }
+  .allclear-badge svg { width: 18px; height: 18px; color: #34C759; }
+  .allclear-text { flex: 1; min-width: 0; }
+  .allclear-title { font-size: 15px; font-weight: 500; color: #1C1C1E; }
+  .allclear-desc { font-size: 12px; color: #6E6E73; margin-top: 1px; line-height: 1.3; }
+  @media (prefers-color-scheme: dark) {
+    .allclear-row:active { background: rgba(52,199,89,0.08); }
+    .allclear-title { color: #FFFFFF; }
+    .allclear-desc { color: #AEAEB2; }
+    .allclear-badge { background: rgba(52,199,89,0.15); }
+  }
+  .allclear-row.is-checked .allclear-badge {
+    background: #34C759;
+    transform: scale(1.08);
+  }
+  .allclear-row.is-checked .allclear-badge svg { color: white; }
+  .allclear-row.is-checked .allclear-title { color: #248A3D; font-weight: 600; }
+  @media (prefers-color-scheme: dark) {
+    .allclear-row.is-checked .allclear-title { color: #34C759; }
+  }
+  .toggle input:checked ~ .toggle-track.green-track { background: #34C759; }
+
+  /* CONFIRMED PHISHING SECTION */
+  .confirmed-section-header {
+    font-size: 13px; font-weight: 600;
+    color: #CC3026;
+    text-transform: uppercase; letter-spacing: 0.3px;
+    margin: 24px 0 8px 4px;
+    display: flex; align-items: center; gap: 7px;
+  }
+  .confirmed-section-header::before {
+    content: '';
+    display: inline-block;
+    width: 8px; height: 8px;
+    background: #FF3B30;
+    border-radius: 50%;
+    animation: pulse-red 1.8s ease-in-out infinite;
+  }
+  @keyframes pulse-red {
+    0%,100% { opacity:1; transform:scale(1); }
+    50% { opacity:0.5; transform:scale(1.4); }
+  }
+  .confirmed-card {
+    background: #FFFFFF;
+    border-radius: 14px;
+    border: 1.5px solid rgba(255,59,48,0.3);
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    .confirmed-card { background: #2C2C2E; border-color: rgba(255,59,48,0.4); }
+  }
+  .confirmed-row {
+    display: flex; align-items: center; gap: 13px;
+    padding: 14px 16px; cursor: pointer; user-select: none;
+  }
+  .confirmed-badge {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: #FFECEB;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    transition: background 0.2s, transform 0.15s;
+  }
+  .confirmed-badge svg { width: 20px; height: 20px; color: #FF3B30; }
+  .confirmed-text { flex: 1; }
+  .confirmed-title { font-size: 15px; font-weight: 600; color: #1C1C1E; }
+  .confirmed-desc { font-size: 12px; color: #6E6E73; margin-top: 2px; line-height: 1.3; }
+  @media (prefers-color-scheme: dark) {
+    .confirmed-title { color: #FFFFFF; }
+    .confirmed-desc  { color: #AEAEB2; }
+    .confirmed-badge { background: rgba(255,59,48,0.15); }
+  }
+  .confirmed-row.is-confirmed .confirmed-badge {
+    background: #FF3B30; transform: scale(1.08);
+  }
+  .confirmed-row.is-confirmed .confirmed-badge svg { color: white; }
+  .confirmed-row.is-confirmed .confirmed-title { color: #CC3026; font-weight: 700; }
+  @media (prefers-color-scheme: dark) {
+    .confirmed-row.is-confirmed .confirmed-title { color: #FF6961; }
+  }
+  .toggle input:checked ~ .toggle-track.red-track { background: #FF3B30; }
+
+  /* EXPORT SIZE SLIDER */
+  .export-size-row {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 10px; padding: 10px 14px;
+    background: var(--bg);
+    border-radius: 10px;
+    border: 0.5px solid var(--separator);
+  }
+  .export-size-label { font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+  .export-size-row input[type=range] { flex: 1; }
+  .export-size-val { font-size: 13px; font-weight: 600; color: var(--text-primary); min-width: 36px; text-align: right; }
+
+  /* ADDITIONAL TIPS */
+  .tips-header {
+    font-size: 12px; font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase; letter-spacing: 0.3px;
+    margin-bottom: 8px;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .tips-header svg { color: var(--text-tertiary); flex-shrink: 0; }
+  .tip-item {
+    display: flex; align-items: flex-start; gap: 9px;
+    padding: 9px 12px;
+    background: var(--bg);
+    border-radius: 9px;
+    margin-bottom: 5px;
+  }
+  .tip-icon {
+    flex-shrink: 0; margin-top: 1px;
+    color: var(--text-secondary);
+    width: 14px; height: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tip-text { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+
+  /* Severity label */
+  .sev-tag {
+    font-size: 10px; font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    margin-left: 4px;
+  }
+  .sev-critical .sev-tag { background: #FFECEB; color: #CC3026; }
+  .sev-high .sev-tag { background: #FFF4E6; color: #CC7800; }
+  .sev-medium .sev-tag { background: #FFFBE6; color: #AA8800; }
+  .sev-low .sev-tag { background: #EBF8EF; color: #248A3D; }
+
+  .ind-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+
+  .breakdown { margin-top: 16px; }
+  .breakdown-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.2px; }
+  .breakdown-item { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .breakdown-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .breakdown-name { font-size: 13px; color: var(--text-primary); flex: 1; }
+  .breakdown-pts { font-size: 13px; font-weight: 600; }
+
+  /* COMMENT SECTION */
+  .comment-section { margin-top: 20px; border-top: 0.5px solid var(--separator); padding-top: 16px; }
+  .comment-label {
+    font-size: 13px; font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase; letter-spacing: 0.2px;
+    margin-bottom: 8px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .comment-optional {
+    font-size: 11px; font-weight: 400; letter-spacing: 0;
+    text-transform: none;
+    background: var(--bg); color: var(--text-tertiary);
+    padding: 2px 7px; border-radius: 20px;
+    border: 0.5px solid var(--separator);
+  }
+  .comment-textarea {
+    width: 100%; min-height: 80px;
+    background: var(--bg);
+    border: 0.5px solid var(--separator);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+    font-size: 14px; color: var(--text-primary);
+    resize: vertical; outline: none;
+    transition: border-color 0.15s;
+    line-height: 1.5;
+  }
+  .comment-textarea::placeholder { color: var(--text-tertiary); }
+  .comment-textarea:focus { border-color: var(--accent); }
+
+  /* EXPORT BUTTON */
+  .export-btn {
+    width: 100%;
+    background: var(--text-primary);
+    color: var(--card);
+    border: none;
+    border-radius: 13px;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+    font-size: 15px; font-weight: 600;
+    padding: 14px;
+    margin-top: 12px;
+    cursor: pointer;
+    letter-spacing: -0.1px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  .export-btn:hover { opacity: 0.85; }
+  .export-btn:active { transform: scale(0.98); opacity: 0.75; }
+  .export-btn svg { width: 18px; height: 18px; }
+  .export-btn.loading { opacity: 0.6; pointer-events: none; }
+
+  /* FULL PAGE EXPORT BUTTON */
+  .fullpage-btn {
+    width: 100%;
+    background: transparent;
+    color: var(--text-primary);
+    border: 0.5px solid rgba(60,60,67,0.3);
+    border-radius: 13px;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+    font-size: 15px; font-weight: 600;
+    padding: 14px;
+    margin-top: 0;
+    cursor: pointer;
+    letter-spacing: -0.1px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: background 0.15s, opacity 0.15s, transform 0.1s;
+  }
+  @media (prefers-color-scheme: dark) {
+    .fullpage-btn { border-color: rgba(255,255,255,0.15); }
+  }
+  .fullpage-btn:hover { background: var(--card2); }
+  .fullpage-btn:active { transform: scale(0.98); opacity: 0.75; }
+  .fullpage-btn svg { width: 18px; height: 18px; }
+  .fullpage-btn.loading { opacity: 0.6; pointer-events: none; }
+
+  /* POWERED BY FOOTER */
+  .powered-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 28px 0 12px;
+  }
+  .powered-label {
+    font-size: 12px;
+    color: var(--text-tertiary);
+    letter-spacing: 0.1px;
+  }
+  .powered-logo {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    object-fit: cover;
+  }
+  .powered-brand {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    letter-spacing: -0.1px;
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-icon">
+    <svg viewBox="0 0 18 18" fill="none"><path d="M9 2L15.5 5V9C15.5 12.5 12.5 15.5 9 16.5C5.5 15.5 2.5 12.5 2.5 9V5L9 2Z" stroke="white" stroke-width="1.6" stroke-linejoin="round"/><path d="M6.5 9L8.2 10.8L11.5 7" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </div>
+  <div>
+    <div class="nav-title">Phishing Risk Analyzer</div>
+    <div class="nav-subtitle">Technical email evaluation tool</div>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- AUTHENTICATION -->
+  <div class="section-header">Authentication &amp; Headers</div>
+  <div class="card" id="cat-auth"></div>
+
+  <!-- SENDER -->
+  <div class="section-header">Sender &amp; Domain</div>
+  <div class="card" id="cat-sender"></div>
+
+  <!-- CONTENT -->
+  <div class="section-header">Content &amp; Links</div>
+  <div class="card" id="cat-content"></div>
+
+  <!-- BEHAVIOR -->
+  <div class="section-header">Behavior &amp; Context</div>
+  <div class="card" id="cat-behavior"></div>
+
+  <!-- CONFIRMED PHISHING -->
+  <div class="confirmed-section-header">Confirmed phishing</div>
+  <div class="confirmed-card">
+    <label class="confirmed-row" id="confirmed-row" for="chk-confirmed">
+      <div class="confirmed-badge">
+        <svg viewBox="0 0 20 20" fill="none"><path d="M10 2L18 6V10C18 14.4 14.4 18 10 19C5.6 18 2 14.4 2 10V6L10 2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7 10.5L9.5 13L14 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="confirmed-text">
+        <div class="confirmed-title">Page confirmed as phishing</div>
+        <div class="confirmed-desc">The destination page has been manually verified as a phishing site (credential harvest, brand impersonation, malware delivery, etc.)</div>
+      </div>
+      <div class="toggle-wrap">
+        <label class="toggle">
+          <input type="checkbox" id="chk-confirmed" onchange="toggleConfirmed(this.checked)">
+          <div class="toggle-track red-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+    </label>
+  </div>
+
+  <!-- RESULT -->
+  <div id="result-card">
+    <div class="result-top">
+      <div class="score-ring-wrap">
+        <svg viewBox="0 0 90 90">
+          <circle class="ring-bg" cx="45" cy="45" r="38"/>
+          <circle class="ring-fill" id="ring" cx="45" cy="45" r="38" stroke-dasharray="238.76" stroke-dashoffset="238.76"/>
+        </svg>
+        <div class="score-num">
+          <span class="score-val" id="score-val">0</span>
+          <span class="score-label">RISK</span>
+        </div>
+      </div>
+      <div class="result-meta">
+        <div class="result-level" id="result-level">—</div>
+        <div class="result-confidence">
+          <span class="conf-label">Confidence</span>
+          <div class="conf-bar-wrap"><div class="conf-bar" id="conf-bar" style="width:0%"></div></div>
+          <span class="conf-pct" id="conf-pct">0%</span>
+        </div>
+        <div class="result-badges" id="result-badges"></div>
+      </div>
+    </div>
+
+    <div class="rec-wrap" id="rec-wrap">
+      <div class="rec-icon" id="rec-icon"></div>
+      <div class="rec-body">
+        <div class="rec-title" id="rec-title"></div>
+        <div class="rec-text" id="rec-text"></div>
+      </div>
+    </div>
+
+    <div id="additional-tips" style="display:none; margin-top:16px;">
+      <div class="tips-header">
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.3"/><path d="M6.5 5.5v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6.5" cy="3.8" r="0.65" fill="currentColor"/></svg>
+        Additional recommendations
+      </div>
+      <div id="tips-list"></div>
+    </div>
+
+    <div class="breakdown" id="breakdown" style="display:none">
+      <div class="breakdown-title">Active indicators</div>
+      <div id="breakdown-list"></div>
+    </div>
+
+    <div class="comment-section">
+      <div class="comment-label">
+        Analyst comment <span class="comment-optional">optional</span>
+      </div>
+      <textarea class="comment-textarea" id="analyst-comment" placeholder="Add context, observations, or notes about this email…"></textarea>
+    </div>
+
+    <button class="export-btn" id="export-btn" onclick="exportResult()">
+      <svg viewBox="0 0 18 18" fill="none"><path d="M9 2v9M5.5 7.5L9 11l3.5-3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 13v1.5a1 1 0 001 1h10a1 1 0 001-1V13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      Export as image
+    </button>
+    <div class="export-size-row">
+      <span class="export-size-label">Image size</span>
+      <input type="range" id="export-size" min="25" max="200" step="25" value="50" oninput="document.getElementById('export-size-out').textContent=this.value+'%'">
+      <span class="export-size-val" id="export-size-out">50%</span>
+    </div>
+  </div>
+
+  <div class="active-count-bar">
+    <span>Indicators selected</span>
+    <strong id="active-count">0 of 20 indicators · 0 of 4 sections verified</strong>
+  </div>
+
+  <button class="analyze-btn" onclick="analyze()">Analyze email</button>
+
+  <div id="validation-alert">
+    <div class="val-icon">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="8" fill="#FF3B30"/><path d="M10 6.5v4" stroke="white" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14" r="1" fill="white"/></svg>
+    </div>
+    <div class="val-body">
+      <div class="val-title">Complete these sections before analyzing</div>
+      <div class="val-chips" id="val-chips"></div>
+    </div>
+  </div>
+
+  <button class="reset-btn" onclick="resetAll()">Reset all indicators</button>
+
+  <div style="margin-top:24px; border-top:0.5px solid var(--separator); padding-top:20px;">
+    <button class="fullpage-btn" id="fullpage-btn" onclick="exportFullPage()">
+      <svg viewBox="0 0 18 18" fill="none"><rect x="2" y="2" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M5 9h8M9 5v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Export full page as image
+    </button>
+    <div class="export-size-row" style="margin-top:8px;">
+      <span class="export-size-label">Image size</span>
+      <input type="range" id="fullpage-size" min="25" max="200" step="25" value="50" oninput="document.getElementById('fullpage-size-out').textContent=this.value+'%'">
+      <span class="export-size-val" id="fullpage-size-out">50%</span>
+    </div>
+  </div>
+
+  <div class="powered-footer">
+    <span class="powered-label">Powered by</span>
+    <img src="data:image/jpeg;base64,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" class="powered-logo" alt="DealerGeek logo">
+    <span class="powered-brand">DealerGeek</span>
+  </div>
+
+</div>
+
+<script>
+const INDICATORS = [
+  // Auth & Headers
+  { id:'spf_fail', cat:'auth', sev:'critical', weight:20, title:'SPF check failed', desc:'Return-Path domain not authorized to send', icon:'spf' },
+  { id:'dkim_fail', cat:'auth', sev:'critical', weight:20, title:'DKIM signature invalid or missing', desc:'Email integrity cannot be verified', icon:'dkim' },
+  { id:'dmarc_fail', cat:'auth', sev:'critical', weight:15, title:'DMARC policy violation', desc:'Failed domain alignment check', icon:'dmarc' },
+  { id:'header_mismatch', cat:'auth', sev:'high', weight:12, title:'From ≠ Return-Path mismatch', desc:'Visible sender differs from actual envelope sender', icon:'header' },
+  { id:'received_spoof', cat:'auth', sev:'high', weight:10, title:'Suspicious Received chain', desc:'Relay hops inconsistent with claimed origin', icon:'relay' },
+
+  // Sender & Domain
+  { id:'domain_new', cat:'sender', sev:'high', weight:15, title:'Domain registered < 30 days ago', desc:'Newly registered domains are a strong indicator', icon:'domain' },
+  { id:'lookalike', cat:'sender', sev:'critical', weight:18, title:'Lookalike domain detected', desc:'e.g. paypa1.com, microsofft.net, arnazon.com', icon:'look' },
+  { id:'free_email', cat:'sender', sev:'medium', weight:8, title:'Free email provider used', desc:'Corporate impersonation via Gmail, Outlook, etc.', icon:'free' },
+  { id:'no_reverse_dns', cat:'sender', sev:'medium', weight:7, title:'No reverse DNS on sending IP', desc:'Sending IP lacks PTR record', icon:'rdns' },
+  { id:'blacklisted_ip', cat:'sender', sev:'critical', weight:20, title:'Sending IP on blacklist', desc:'IP listed in Spamhaus, Barracuda, or similar RBL', icon:'bl' },
+
+  // Content & Links
+  { id:'url_mismatch', cat:'content', sev:'critical', weight:20, title:'URL text ≠ actual href', desc:'Displayed link differs from real destination', icon:'url' },
+  { id:'redirect_chain', cat:'content', sev:'high', weight:13, title:'Multi-hop redirect chain', desc:'Link redirects through 3+ domains before landing', icon:'redir' },
+  { id:'fresh_domain_link', cat:'content', sev:'high', weight:14, title:'Link points to new/unknown domain', desc:'Destination domain < 60 days old or unrated', icon:'newlink' },
+  { id:'credential_harvest', cat:'content', sev:'critical', weight:18, title:'Login form requesting credentials', desc:'Page contains username/password fields', icon:'cred' },
+  { id:'macro_attachment', cat:'content', sev:'critical', weight:20, title:'Macro-enabled attachment', desc:'.docm, .xlsm, .pptm, or similar office macros', icon:'macro' },
+
+  // Behavior & Context
+  { id:'urgency_lang', cat:'behavior', sev:'high', weight:12, title:'Urgency or fear language', desc:'"Act now", "your account will be suspended"', icon:'urg' },
+  { id:'unsolicited', cat:'behavior', sev:'medium', weight:6, title:'Unsolicited email', desc:'No prior relationship or expected communication', icon:'unsol' },
+  { id:'odd_send_time', cat:'behavior', sev:'low', weight:5, title:'Sent outside business hours', desc:'Received at unusual time for sender\'s timezone', icon:'time' },
+  { id:'thread_hijack', cat:'behavior', sev:'high', weight:15, title:'Thread hijacking detected', desc:'Reply-to inserts into existing legitimate thread', icon:'thread' },
+  { id:'mismatched_lang', cat:'behavior', sev:'medium', weight:7, title:'Language/locale mismatch', desc:'Email language doesn\'t match sender\'s usual locale', icon:'lang' },
+];
+
+const SEV_ICONS = {
+  spf:    `<svg viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M6 9h6M9 6v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  dkim:   `<svg viewBox="0 0 18 18" fill="none"><path d="M9 2.5l6 3v4C15 13 12.3 15.8 9 16.5 5.7 15.8 3 13 3 9.5v-4l6-3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.5 9l2 2 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  dmarc:  `<svg viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.5"/><path d="M9 6v3.5M9 13v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  header: `<svg viewBox="0 0 18 18" fill="none"><path d="M3 5h12M3 9h7M3 13h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M13.5 11l2 2-2 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  relay:  `<svg viewBox="0 0 18 18" fill="none"><path d="M2 9h4m6 0h4M6 9l3-3 3 3M6 9l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  domain: `<svg viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.5"/><path d="M9 2.5C9 2.5 6.5 5.5 6.5 9s2.5 6.5 2.5 6.5M9 2.5c0 0 2.5 3 2.5 6.5S9 15.5 9 15.5M2.5 9h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+  look:   `<svg viewBox="0 0 18 18" fill="none"><path d="M3 15L15 3M3 3l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="9" r="4" stroke="currentColor" stroke-width="1.3"/></svg>`,
+  free:   `<svg viewBox="0 0 18 18" fill="none"><rect x="3" y="5" width="12" height="9" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M3 8l6 4 6-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  rdns:   `<svg viewBox="0 0 18 18" fill="none"><path d="M9 3v3M9 12v3M3 9h3M12 9h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="9" cy="9" r="2.5" stroke="currentColor" stroke-width="1.4"/></svg>`,
+  bl:     `<svg viewBox="0 0 18 18" fill="none"><path d="M9 2L16 5.5V9c0 3.5-3 6.5-7 7.5C2 15.5-1 12.5-1 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M6 9l2 2 4-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  url:    `<svg viewBox="0 0 18 18" fill="none"><path d="M7.5 10.5a3.5 3.5 0 005 0l2-2a3.5 3.5 0 00-5-5l-1 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M10.5 7.5a3.5 3.5 0 00-5 0l-2 2a3.5 3.5 0 005 5l1-1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  redir:  `<svg viewBox="0 0 18 18" fill="none"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  newlink:`<svg viewBox="0 0 18 18" fill="none"><path d="M8 5H5a2 2 0 00-2 2v6a2 2 0 002 2h6a2 2 0 002-2v-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M10 3h5v5M15 3l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  cred:   `<svg viewBox="0 0 18 18" fill="none"><rect x="3" y="8" width="12" height="8" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M6 8V6a3 3 0 016 0v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/></svg>`,
+  macro:  `<svg viewBox="0 0 18 18" fill="none"><path d="M4 3h7l4 4v8a1 1 0 01-1 1H4a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M11 3v4h4" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M6.5 12l1.5-3 1.5 3M7 11h2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+  urg:    `<svg viewBox="0 0 18 18" fill="none"><path d="M9 2L1.5 15.5h15L9 2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 7v3.5M9 13.5v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  unsol:  `<svg viewBox="0 0 18 18" fill="none"><rect x="3" y="5" width="12" height="9" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M3 8l6 4 6-4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 4L4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+  time:   `<svg viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.5"/><path d="M9 5.5V9l2.5 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  thread: `<svg viewBox="0 0 18 18" fill="none"><path d="M3 5h12M3 9h8M3 13h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M13 7l2 2-2 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  lang:   `<svg viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.5"/><path d="M5 9c0-2.5 1.8-4.5 4-4.5S13 6.5 13 9s-1.8 4.5-4 4.5S5 11.5 5 9z" stroke="currentColor" stroke-width="1.3"/><path d="M2.5 9h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+};
+
+const CATS = { auth: 'cat-auth', sender: 'cat-sender', content: 'cat-content', behavior: 'cat-behavior' };
+const state = {};
+const allClearState = { auth: false, sender: false, content: false, behavior: false };
+let confirmedPhishing = false;
+
+const ALL_CLEAR_META = {
+  auth:     { title: 'All authentication checks passed', desc: 'SPF, DKIM, DMARC valid · headers consistent · relay chain clean' },
+  sender:   { title: 'Sender & domain fully verified', desc: 'Domain established · no lookalike · IP clean · PTR record present' },
+  content:  { title: 'All content & links are clean', desc: 'URLs match displayed text · no redirects · no macros · no credential forms' },
+  behavior: { title: 'No behavioral anomalies detected', desc: 'Expected email · normal send time · no urgency tactics · locale matches' },
+};
+
+const CHECK_ICON = `<svg viewBox="0 0 18 18" fill="none"><path d="M4 9.5l3.5 3.5 6.5-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+INDICATORS.forEach(ind => {
+  state[ind.id] = false;
+  const container = document.getElementById(CATS[ind.cat]);
+  const row = document.createElement('label');
+  row.className = `indicator sev-${ind.sev}`;
+  row.setAttribute('for', 'chk-' + ind.id);
+  row.id = 'row-' + ind.id;
+  row.innerHTML = `
+    <div class="ind-left">
+      <div class="ind-badge">${SEV_ICONS[ind.icon] || ''}</div>
+      <div class="ind-text">
+        <div class="ind-title-row">
+          <span class="ind-title">${ind.title}</span>
+          <span class="sev-tag">${ind.sev}</span>
+        </div>
+        <div class="ind-desc">${ind.desc}</div>
+      </div>
+    </div>
+    <div class="toggle-wrap">
+      <label class="toggle">
+        <input type="checkbox" id="chk-${ind.id}" onchange="toggle('${ind.id}', this.checked)">
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+      </label>
+    </div>
+  `;
+  container.appendChild(row);
+});
+
+Object.keys(ALL_CLEAR_META).forEach(cat => {
+  const container = document.getElementById(CATS[cat]);
+  const meta = ALL_CLEAR_META[cat];
+  const row = document.createElement('label');
+  row.className = 'allclear-row';
+  row.id = 'allclear-row-' + cat;
+  row.setAttribute('for', 'chk-allclear-' + cat);
+  row.innerHTML = `
+    <div class="allclear-badge">${CHECK_ICON}</div>
+    <div class="allclear-text">
+      <div class="allclear-title">${meta.title}</div>
+      <div class="allclear-desc">${meta.desc}</div>
+    </div>
+    <div class="toggle-wrap">
+      <label class="toggle">
+        <input type="checkbox" id="chk-allclear-${cat}" onchange="toggleClear('${cat}', this.checked)">
+        <div class="toggle-track green-track"></div>
+        <div class="toggle-thumb"></div>
+      </label>
+    </div>
+  `;
+  container.appendChild(row);
+});
+
+function toggle(id, checked) {
+  state[id] = checked;
+  const row = document.getElementById('row-' + id);
+  if (checked) row.classList.add('checked-row');
+  else row.classList.remove('checked-row');
+  updateCount();
+}
+
+function toggleClear(cat, checked) {
+  allClearState[cat] = checked;
+  const row = document.getElementById('allclear-row-' + cat);
+  if (checked) row.classList.add('is-checked');
+  else row.classList.remove('is-checked');
+  updateCount();
+}
+
+function toggleConfirmed(checked) {
+  confirmedPhishing = checked;
+  const row = document.getElementById('confirmed-row');
+  if (checked) row.classList.add('is-confirmed');
+  else row.classList.remove('is-confirmed');
+  updateCount();
+}
+
+function updateCount() {
+  const activeInds = Object.values(state).filter(Boolean).length;
+  const clearedSections = Object.values(allClearState).filter(Boolean).length;
+  document.getElementById('active-count').textContent =
+    activeInds + ' of ' + INDICATORS.length + ' indicators · ' +
+    clearedSections + ' of 4 sections verified';
+}
+
+function analyze() {
+  // Validate: each section must have at least one indicator flagged OR the all-clear toggled
+  const catNames = { auth: 'Authentication & Headers', sender: 'Sender & Domain', content: 'Content & Links', behavior: 'Behavior & Context' };
+  const catIds   = { auth: 'cat-auth', sender: 'cat-sender', content: 'cat-content', behavior: 'cat-behavior' };
+
+  const missingSections = Object.keys(catNames).filter(cat => {
+    const hasFlag = INDICATORS.filter(i => i.cat === cat).some(i => state[i.id]);
+    return !hasFlag && !allClearState[cat];
+  });
+
+  // Clear previous highlights
+  Object.values(catIds).forEach(id => document.getElementById(id).classList.remove('section-missing'));
+
+  const alertEl = document.getElementById('validation-alert');
+  if (missingSections.length > 0 && !confirmedPhishing) {
+    document.getElementById('val-chips').innerHTML = missingSections
+      .map(cat => `<span class="val-chip">${catNames[cat]}</span>`).join('');
+    alertEl.classList.add('visible');
+    missingSections.forEach(cat => {
+      const el = document.getElementById(catIds[cat]);
+      el.classList.add('section-missing');
+      setTimeout(() => el.classList.remove('section-missing'), 600);
+    });
+    alertEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+  alertEl.classList.remove('visible');
+  const active = INDICATORS.filter(i => state[i.id]);
+  const totalWeight = INDICATORS.reduce((s, i) => s + i.weight, 0);
+  const activeWeight = active.reduce((s, i) => s + i.weight, 0);
+
+  const criticalActive = active.filter(i => i.sev === 'critical').length;
+  const highActive = active.filter(i => i.sev === 'high').length;
+  const totalActive = active.length;
+
+  // Base score as percentage of max possible weight
+  const baseScore = (activeWeight / totalWeight) * 100;
+
+  // Severity multiplier + floor: prevents underestimating emails with strong individual signals.
+  // Multiplier scales the raw score; floor guarantees a minimum level regardless of indicator count.
+  //   1 Critical  → ×1.5, min score 30  (Low suspicion at minimum)
+  //   2+ Criticals → ×1.7, min score 40  (Suspicious at minimum)
+  //   1 High only  → ×1.25, min score 20
+  //   2+ Highs only → ×1.4, min score 25
+  let multiplier = 1.0;
+  let scoreFloor = 0;
+  if (criticalActive >= 2) {
+    multiplier = 1.7;
+    scoreFloor = 40;
+  } else if (criticalActive === 1) {
+    multiplier = 1.5;
+    scoreFloor = 30;
+  } else if (highActive >= 2) {
+    multiplier = 1.4;
+    scoreFloor = 25;
+  } else if (highActive === 1) {
+    multiplier = 1.25;
+    scoreFloor = 20;
+  }
+
+  // Confirmed phishing overrides everything
+  const rawScore = confirmedPhishing ? 100 : Math.min(100, Math.max(scoreFloor, Math.round(baseScore * multiplier)));
+
+  const clearedSections = Object.values(allClearState).filter(Boolean).length;
+  const allFourCleared = clearedSections === 4;
+
+  // Confidence logic
+  let confidence;
+  if (confirmedPhishing) {
+    confidence = 100;
+  } else if (allFourCleared && rawScore === 0) {
+    confidence = 100;
+  } else {
+    const suspiciousConf = Math.min(80, Math.round(
+      (totalActive / INDICATORS.length) * 55 +
+      criticalActive * 8 +
+      highActive * 4
+    ));
+    const clearBonus = rawScore === 0 ? clearedSections * 15 : clearedSections * 5;
+    confidence = Math.min(99, suspiciousConf + clearBonus);
+  }
+
+  // Level
+  let level, levelColor, recTitle, recText, recBg, recIconSvg, confBarColor;
+  const badges = [];
+
+  if (confirmedPhishing) {
+    level = 'Confirmed phishing email';
+    levelColor = '#FF3B30';
+    confBarColor = '#FF3B30';
+    recBg = '#FFECEB';
+    recTitle = 'Delete this email immediately';
+    recText = 'This email has been manually confirmed as a phishing attempt. Delete it immediately from your inbox and trash. Do not click any links, open attachments, or reply under any circumstances. Report it to your IT security team and, if applicable, to the impersonated organization. Block the sender and consider alerting colleagues who may have received the same message.';
+    recIconSvg = `<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><circle cx="11" cy="11" r="9" fill="#FF3B30"/><path d="M8 8l6 6M14 8l-6 6" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>`;
+    badges.push({ text: 'Confirmed phishing', bg: '#FFECEB', color: '#CC3026' });
+    badges.push({ text: 'Score: 100', bg: '#FFECEB', color: '#CC3026' });
+  } else if (rawScore >= 65) {
+    level = 'Critical threat';
+    levelColor = '#FF3B30';
+    confBarColor = '#FF3B30';
+    recBg = '#FFECEB';
+    recTitle = 'Do not interact with this email';
+    recText = 'Multiple high-confidence phishing indicators detected. Delete immediately, report to your security team, and do not click any links or open attachments. Consider reporting the domain to your email provider.';
+    recIconSvg = `<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><circle cx="11" cy="11" r="9" fill="#FF3B30"/><path d="M11 7v5" stroke="white" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="16" r="1" fill="white"/></svg>`;
+    badges.push({ text: 'High risk', bg: '#FFECEB', color: '#CC3026' });
+    if (criticalActive > 0) badges.push({ text: criticalActive + ' critical', bg: '#FFECEB', color: '#CC3026' });
+  } else if (rawScore >= 40) {
+    level = 'Suspicious email';
+    levelColor = '#FF9500';
+    confBarColor = '#FF9500';
+    recBg = '#FFF4E6';
+    recTitle = 'Verify before taking action';
+    recText = 'Several suspicious indicators were found. Do not click links or provide any information. Contact the supposed sender through a verified channel (phone or official website) to confirm authenticity before responding.';
+    recIconSvg = `<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M11 2L20 18H2L11 2Z" fill="#FF9500"/><path d="M11 9v4" stroke="white" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="16.5" r="1" fill="white"/></svg>`;
+    badges.push({ text: 'Medium risk', bg: '#FFF4E6', color: '#CC7800' });
+    if (highActive > 0) badges.push({ text: highActive + ' high', bg: '#FFF4E6', color: '#CC7800' });
+  } else if (rawScore >= 20) {
+    level = 'Low suspicion';
+    levelColor = '#FFCC00';
+    confBarColor = '#FFCC00';
+    recBg = '#FFFBE6';
+    recTitle = 'Proceed with caution';
+    recText = 'A few minor indicators detected. The email may be legitimate but warrants attention. Double-check the sender\'s domain, avoid clicking unrecognized links, and do not share sensitive data without verifying the request through another channel.';
+    recIconSvg = `<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><circle cx="11" cy="11" r="9" fill="#FFCC00"/><path d="M11 7v5" stroke="white" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="16" r="1" fill="white"/></svg>`;
+    badges.push({ text: 'Low risk', bg: '#FFFBE6', color: '#AA8800' });
+  } else {
+    level = allFourCleared ? 'Verified legitimate' : 'Likely legitimate';
+    levelColor = '#34C759';
+    confBarColor = '#34C759';
+    recBg = '#EBF8EF';
+    recTitle = allFourCleared ? 'Email passed all technical checks' : 'No significant threats found';
+    recText = allFourCleared
+      ? 'All four technical sections were explicitly verified as clean. Authentication, sender, content, and behavioral checks all passed. This email shows no indicators of phishing and can be treated as legitimate.'
+      : 'No major technical phishing indicators were detected. This email appears to pass standard security checks. Always maintain good email hygiene — verify unexpected requests through official channels and avoid sharing sensitive data unnecessarily.';
+    recIconSvg = `<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><circle cx="11" cy="11" r="9" fill="#34C759"/><path d="M7 11.5l3 3 5-5.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    badges.push({ text: allFourCleared ? 'Fully verified' : 'Clean', bg: '#EBF8EF', color: '#248A3D' });
+    if (allFourCleared) badges.push({ text: '4/4 sections', bg: '#EBF8EF', color: '#248A3D' });
+  }
+
+  // Show multiplier badge when severity boosted the score
+  if (!confirmedPhishing && multiplier > 1.0) {
+    const boostLabel = multiplier >= 1.7 ? `×${multiplier} critical boost`
+                     : multiplier >= 1.5 ? `×${multiplier} critical boost`
+                     : multiplier >= 1.4 ? `×${multiplier} high boost`
+                     : `×${multiplier} high boost`;
+    badges.push({ text: boostLabel, bg: '#F1EFE8', color: '#5F5E5A' });
+  }
+
+  // Animate score ring
+  const circumference = 238.76;
+  const offset = circumference - (rawScore / 100) * circumference;
+  const ring = document.getElementById('ring');
+  ring.style.stroke = levelColor;
+  ring.style.strokeDashoffset = offset;
+
+  document.getElementById('score-val').textContent = rawScore;
+  document.getElementById('score-val').style.color = levelColor;
+  document.getElementById('result-level').textContent = level;
+  document.getElementById('result-level').style.color = levelColor;
+
+  // Confidence bar
+  document.getElementById('conf-bar').style.width = confidence + '%';
+  document.getElementById('conf-bar').style.background = confBarColor;
+  document.getElementById('conf-pct').textContent = confidence + '%';
+  document.getElementById('conf-pct').style.color = levelColor;
+
+  // Badges
+  const badgesEl = document.getElementById('result-badges');
+  badgesEl.innerHTML = badges.map(b =>
+    `<span class="result-badge" style="background:${b.bg};color:${b.color}">${b.text}</span>`
+  ).join('');
+
+  // Recommendation
+  const recWrap = document.getElementById('rec-wrap');
+  recWrap.style.background = recBg;
+  document.getElementById('rec-icon').innerHTML = recIconSvg;
+  document.getElementById('rec-title').textContent = recTitle;
+  document.getElementById('rec-text').textContent = recText;
+
+  // Breakdown
+  const breakdownEl = document.getElementById('breakdown');
+  const breakdownList = document.getElementById('breakdown-list');
+  const verifiedCats = Object.entries(allClearState).filter(([,v]) => v).map(([k]) => k);
+
+  // Count reviewed: flagged indicators + all-clear sections mapped to their indicator counts
+  const indsBycat = { auth: 5, sender: 5, content: 5, behavior: 5 };
+  const reviewedCount = active.length + verifiedCats.reduce((s, cat) => s + indsBycat[cat], 0);
+  const totalIndicators = INDICATORS.length + (confirmedPhishing ? 1 : 0);
+
+  const multiplierLabel = multiplier > 1.0
+    ? ` · ×${multiplier.toFixed(1)} multiplier${scoreFloor > 0 ? ` · floor ${scoreFloor}` : ''}`
+    : '';
+  document.querySelector('.breakdown-title').textContent =
+    `Active indicators · ${reviewedCount} of ${INDICATORS.length} reviewed${multiplierLabel}`;
+
+  if (active.length > 0 || verifiedCats.length > 0 || confirmedPhishing) {
+    breakdownEl.style.display = 'block';
+    const sevColors = { critical: '#FF3B30', high: '#FF9500', medium: '#FFCC00', low: '#34C759' };
+    const suspiciousRows = active.sort((a,b) => b.weight - a.weight).map(i =>
+      `<div class="breakdown-item">
+        <div class="breakdown-dot" style="background:${sevColors[i.sev]}"></div>
+        <span class="breakdown-name">${i.title}</span>
+        <span class="breakdown-pts" style="color:${sevColors[i.sev]}">+${i.weight}pts</span>
+      </div>`
+    ).join('');
+    const cleanRows = verifiedCats.map(cat =>
+      `<div class="breakdown-item">
+        <div class="breakdown-dot" style="background:#34C759"></div>
+        <span class="breakdown-name" style="color:#248A3D">${catNames[cat]} ✓</span>
+        <span class="breakdown-pts" style="color:#248A3D">verified</span>
+      </div>`
+    ).join('');
+    const confirmedRow = confirmedPhishing
+      ? `<div class="breakdown-item">
+          <div class="breakdown-dot" style="background:#FF3B30"></div>
+          <span class="breakdown-name" style="color:#CC3026;font-weight:600;">Page confirmed as phishing</span>
+          <span class="breakdown-pts" style="color:#FF3B30;font-weight:700;">CONFIRMED</span>
+        </div>` : '';
+    breakdownList.innerHTML = confirmedRow + suspiciousRows + cleanRows;
+  } else {
+    breakdownEl.style.display = 'none';
+  }
+
+  // Additional recommendations (not shown for confirmed phishing)
+  const tipsEl = document.getElementById('additional-tips');
+  if (confirmedPhishing) {
+    tipsEl.style.display = 'none';
+  } else {
+    const tips = [
+      { icon: 'lock',    text: 'Never share passwords, PINs, or financial details via email — no legitimate organization will ask for them this way.' },
+      { icon: 'mail',    text: 'Do not reply to unsolicited emails, even to unsubscribe — a reply confirms your address is active and may invite further attacks.' },
+      { icon: 'phone',   text: 'If an email from a known contact seems unusual or out of character, verify through a separate, trusted channel such as a phone call or in-person.' },
+      { icon: 'link',    text: 'Before clicking any link, hover over it to preview the real destination URL. If the domain looks unfamiliar or misspelled, do not click.' },
+      { icon: 'attach',  text: 'Be cautious with unexpected attachments — even from known senders. When in doubt, scan the file before opening or request confirmation.' },
+      { icon: 'time',    text: 'Urgency is a manipulation tactic. Slow down if an email pressures you to act immediately — legitimate requests can always wait for verification.' },
+    ];
+    const iconSvgs = {
+      lock:   `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="2" y="6" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M4.5 6V4.5a2.5 2.5 0 015 0V6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+      mail:   `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1.5" y="3" width="11" height="8" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 5l5.5 3.5L12.5 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      phone:  `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M4.5 2h-1a1 1 0 00-1 1v1.5c0 4.14 3.36 7.5 7.5 7.5H11.5a1 1 0 001-1v-1a1 1 0 00-.7-.95l-1.8-.6a1 1 0 00-1.1.35l-.5.7a6.1 6.1 0 01-2.9-2.9l.7-.5a1 1 0 00.35-1.1l-.6-1.8A1 1 0 004.5 2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
+      link:   `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M5.5 8a2.8 2.8 0 004 0l1.5-1.5a2.8 2.8 0 00-4-4L6 3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M8.5 6a2.8 2.8 0 00-4 0L3 7.5a2.8 2.8 0 004 4L8 10.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+      attach: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M11.5 6.5L6.5 11.5a3 3 0 01-4.24-4.24l5-5a2 2 0 012.83 2.83l-4.5 4.5A1 1 0 014.17 8.1L8 4.25" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      time:   `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.3"/><path d="M7 4v3l2 1.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    };
+    tipsEl.style.display = 'block';
+    tipsEl.querySelector('#tips-list').innerHTML = tips.map(t =>
+      `<div class="tip-item">
+        <div class="tip-icon">${iconSvgs[t.icon]}</div>
+        <span class="tip-text">${t.text}</span>
+      </div>`
+    ).join('');
+  }
+
+  // Show result
+  const card = document.getElementById('result-card');
+  card.classList.add('visible');
+  setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 100);
+}
+
+function resetAll() {
+  INDICATORS.forEach(ind => {
+    state[ind.id] = false;
+    const chk = document.getElementById('chk-' + ind.id);
+    if (chk) chk.checked = false;
+    const row = document.getElementById('row-' + ind.id);
+    if (row) row.classList.remove('checked-row');
+  });
+  Object.keys(allClearState).forEach(cat => {
+    allClearState[cat] = false;
+    const chk = document.getElementById('chk-allclear-' + cat);
+    if (chk) chk.checked = false;
+    const row = document.getElementById('allclear-row-' + cat);
+    if (row) row.classList.remove('is-checked');
+  });
+  confirmedPhishing = false;
+  const chkConf = document.getElementById('chk-confirmed');
+  if (chkConf) chkConf.checked = false;
+  document.getElementById('confirmed-row').classList.remove('is-confirmed');
+  document.getElementById('analyst-comment').value = '';
+  document.getElementById('additional-tips').style.display = 'none';
+  document.getElementById('validation-alert').classList.remove('visible');
+  updateCount();
+  document.getElementById('result-card').classList.remove('visible');
+}
+
+updateCount();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+function exportResult() {
+  const btn = document.getElementById('export-btn');
+  btn.classList.add('loading');
+  btn.innerHTML = `<svg viewBox="0 0 18 18" fill="none" style="animation:spin 1s linear infinite"><circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.6" stroke-dasharray="28" stroke-dashoffset="10"/></svg> Generating…`;
+
+  // Collect current result state
+  const score    = document.getElementById('score-val').textContent;
+  const level    = document.getElementById('result-level').textContent;
+  const levelColor = document.getElementById('score-val').style.color || '#34C759';
+  const confPct  = document.getElementById('conf-pct').textContent;
+  const recTitle = document.getElementById('rec-title').textContent;
+  const recText  = document.getElementById('rec-text').textContent;
+  const recBg    = document.getElementById('rec-wrap').style.background;
+  const comment  = document.getElementById('analyst-comment').value.trim();
+  const badgesEl = document.getElementById('result-badges');
+  const badges   = Array.from(badgesEl.querySelectorAll('.result-badge')).map(b => ({
+    text: b.textContent, bg: b.style.background, color: b.style.color
+  }));
+  const breakdownItems = Array.from(document.querySelectorAll('#breakdown-list .breakdown-item')).map(row => {
+    const dot  = row.querySelector('.breakdown-dot');
+    const name = row.querySelector('.breakdown-name');
+    const pts  = row.querySelector('.breakdown-pts');
+    return {
+      color: dot ? dot.style.background : '#888',
+      name:  name ? name.textContent : '',
+      pts:   pts  ? pts.textContent  : '',
+      nameColor: name ? (name.style.color || '#1C1C1E') : '#1C1C1E'
+    };
+  });
+
+  const circumference = 238.76;
+  const scoreNum = parseInt(score) || 0;
+  const offset = circumference - (scoreNum / 100) * circumference;
+  const now = new Date();
+  const dateStr = now.toLocaleString('en-US', { month:'short', day:'numeric', year:'numeric', hour:'2-digit', minute:'2-digit' });
+
+  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const bg     = isDark ? '#1C1C1E' : '#F2F2F7';
+  const card   = isDark ? '#2C2C2E' : '#FFFFFF';
+  const cardSec= isDark ? '#3A3A3C' : '#F9F9F9';
+  const sep    = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(60,60,67,0.12)';
+  const txtPri = isDark ? '#FFFFFF'  : '#1C1C1E';
+  const txtSec = isDark ? '#AEAEB2'  : '#6E6E73';
+  const txtTer = isDark ? '#636366'  : '#AEAEB2';
+
+  // Collect reviewed count from the current breakdown title
+  const breakdownTitleEl = document.querySelector('.breakdown-title');
+  const reviewedLabel = breakdownTitleEl ? breakdownTitleEl.textContent : 'Active indicators';
+
+  // Collect tips if visible
+  const tipsVisible = document.getElementById('additional-tips').style.display !== 'none';
+  const tipItems = tipsVisible ? Array.from(document.querySelectorAll('#tips-list .tip-item')).map(t => {
+    const txt = t.querySelector('.tip-text');
+    return txt ? txt.textContent : '';
+  }).filter(Boolean) : [];
+
+  const breakdownHTML = (breakdownItems.length > 0 || confirmedPhishing) ? `
+    <div style="margin-top:16px;border-top:0.5px solid ${sep};padding-top:14px;">
+      <div style="font-size:11px;font-weight:600;color:${txtSec};text-transform:uppercase;letter-spacing:0.3px;margin-bottom:10px;">${reviewedLabel}</div>
+      ${confirmedPhishing ? `<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;"><div style="width:8px;height:8px;border-radius:50%;background:#FF3B30;flex-shrink:0;"></div><span style="font-size:13px;color:#CC3026;flex:1;font-weight:600;">Page confirmed as phishing</span><span style="font-size:13px;font-weight:700;color:#FF3B30;">CONFIRMED</span></div>` : ''}
+      ${breakdownItems.map(i => `
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;">
+          <div style="width:8px;height:8px;border-radius:50%;background:${i.color};flex-shrink:0;"></div>
+          <span style="font-size:13px;color:${i.nameColor};flex:1;">${i.name}</span>
+          <span style="font-size:13px;font-weight:600;color:${i.color};">${i.pts}</span>
+        </div>`).join('')}
+    </div>` : '';
+
+  const tipsHTML = tipItems.length > 0 ? `
+    <div style="margin-top:16px;border-top:0.5px solid ${sep};padding-top:14px;">
+      <div style="font-size:11px;font-weight:600;color:${txtSec};text-transform:uppercase;letter-spacing:0.3px;margin-bottom:8px;">Additional recommendations</div>
+      ${tipItems.map(t => `
+        <div style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;background:${cardSec};border-radius:8px;margin-bottom:5px;">
+          <div style="width:5px;height:5px;border-radius:50%;background:${txtTer};flex-shrink:0;margin-top:5px;"></div>
+          <span style="font-size:12px;color:${txtSec};line-height:1.5;">${t}</span>
+        </div>`).join('')}
+    </div>` : '';
+
+  const commentHTML = comment ? `
+    <div style="margin-top:16px;border-top:0.5px solid ${sep};padding-top:14px;">
+      <div style="font-size:11px;font-weight:600;color:${txtSec};text-transform:uppercase;letter-spacing:0.3px;margin-bottom:8px;">Analyst comment</div>
+      <div style="font-size:13px;color:${txtPri};line-height:1.6;white-space:pre-wrap;">${comment}</div>
+    </div>` : '';
+
+  const exportCard = document.createElement('div');
+  exportCard.style.cssText = `
+    position:fixed; left:-9999px; top:0;
+    width:420px; padding:0;
+    font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;
+    background:${bg};
+    -webkit-font-smoothing:antialiased;
+  `;
+
+  exportCard.innerHTML = `
+    <div style="background:${card};border-radius:18px;padding:24px 20px;margin:20px;">
+
+      <!-- Header -->
+      <div style="display:flex;align-items:center;gap:10px;padding-bottom:18px;border-bottom:0.5px solid ${sep};margin-bottom:18px;">
+        <div style="width:36px;height:36px;background:#FF3B30;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 2L17 5.5V9c0 4-3.2 7-7 8C3.2 16 0 13 0 9V5.5L10 2z" stroke="white" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 10l2 2 4-4" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div>
+          <div style="font-size:15px;font-weight:700;color:${txtPri};letter-spacing:-0.2px;">Phishing Risk Analysis</div>
+          <div style="font-size:11px;color:${txtSec};margin-top:1px;">${dateStr}</div>
+        </div>
+      </div>
+
+      <!-- Score row -->
+      <div style="display:flex;align-items:center;gap:18px;margin-bottom:18px;">
+        <div style="position:relative;width:90px;height:90px;flex-shrink:0;">
+          <svg width="90" height="90" viewBox="0 0 90 90" style="transform:rotate(-90deg);">
+            <circle cx="45" cy="45" r="38" fill="none" stroke="${sep}" stroke-width="7"/>
+            <circle cx="45" cy="45" r="38" fill="none" stroke="${levelColor}" stroke-width="7"
+              stroke-linecap="round"
+              stroke-dasharray="${circumference}"
+              stroke-dashoffset="${offset}"/>
+          </svg>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+            <span style="font-size:26px;font-weight:700;color:${levelColor};letter-spacing:-1px;line-height:1;">${score}</span>
+            <span style="font-size:10px;color:${txtSec};font-weight:500;letter-spacing:0.3px;margin-top:2px;">RISK</span>
+          </div>
+        </div>
+        <div style="flex:1;">
+          <div style="font-size:20px;font-weight:700;color:${levelColor};letter-spacing:-0.4px;margin-bottom:8px;">${level}</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;">
+            <span style="font-size:12px;color:${txtSec};">Confidence</span>
+            <div style="flex:1;height:5px;background:${sep};border-radius:100px;overflow:hidden;">
+              <div style="height:100%;width:${confPct};background:${levelColor};border-radius:100px;"></div>
+            </div>
+            <span style="font-size:12px;font-weight:600;color:${levelColor};">${confPct}</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${badges.map(b => `<span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px;background:${b.bg};color:${b.color};">${b.text}</span>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- Recommendation -->
+      <div style="background:${recBg || cardSec};border-radius:12px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start;">
+        <div style="width:22px;height:22px;flex-shrink:0;margin-top:1px;">
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+            <circle cx="11" cy="11" r="9" fill="${levelColor}"/>
+            ${scoreNum === 0
+              ? '<path d="M7 11.5l3 3 5-5.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+              : '<path d="M11 7v5" stroke="white" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="16" r="1" fill="white"/>'}
+          </svg>
+        </div>
+        <div>
+          <div style="font-size:14px;font-weight:600;color:${txtPri};margin-bottom:4px;">${recTitle}</div>
+          <div style="font-size:13px;color:${txtSec};line-height:1.5;">${recText}</div>
+        </div>
+      </div>
+
+      ${breakdownHTML}
+      ${tipsHTML}
+      ${commentHTML}
+
+      <!-- Footer -->
+      <div style="margin-top:18px;padding-top:14px;border-top:0.5px solid ${sep};display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:11px;color:${txtTer};">Phishing Risk Analyzer</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:11px;color:${txtTer};">Powered by</span>
+          <img src="data:image/jpeg;base64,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" style="width:18px;height:18px;border-radius:4px;object-fit:cover;" alt="DealerGeek">
+          <span style="font-size:11px;font-weight:600;color:${txtSec};">DealerGeek</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const sizeSlider = document.getElementById('export-size');
+  const sizePct = parseInt(sizeSlider ? sizeSlider.value : 50);
+  // 100% = scale 3 (full resolution); 50% = scale 1.5; adjust proportionally
+  const scale = (sizePct / 100) * 3;
+
+  document.body.appendChild(exportCard);
+
+  setTimeout(() => {
+    html2canvas(exportCard.firstElementChild, {
+      scale: scale,
+      useCORS: true,
+      backgroundColor: bg,
+      logging: false,
+    }).then(canvas => {
+      document.body.removeChild(exportCard);
+      const link = document.createElement('a');
+      link.download = `phishing-analysis-${Date.now()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      btn.classList.remove('loading');
+      btn.innerHTML = `<svg viewBox="0 0 18 18" fill="none"><path d="M9 2v9M5.5 7.5L9 11l3.5-3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 13v1.5a1 1 0 001 1h10a1 1 0 001-1V13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> Export as image`;
+    }).catch(() => {
+      document.body.removeChild(exportCard);
+      btn.classList.remove('loading');
+      btn.innerHTML = `<svg viewBox="0 0 18 18" fill="none"><path d="M9 2v9M5.5 7.5L9 11l3.5-3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 13v1.5a1 1 0 001 1h10a1 1 0 001-1V13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> Export as image`;
+    });
+  }, 80);
+}
+function exportFullPage() {
+  const btn = document.getElementById('fullpage-btn');
+  btn.classList.add('loading');
+  btn.innerHTML = `<svg viewBox="0 0 18 18" fill="none" style="animation:spin 1s linear infinite"><circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.6" stroke-dasharray="28" stroke-dashoffset="10"/></svg> Generating…`;
+
+  const sizeSlider = document.getElementById('fullpage-size');
+  const sizePct = parseInt(sizeSlider ? sizeSlider.value : 50);
+  const scale = (sizePct / 100) * 3;
+
+  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const bgColor = isDark ? '#1C1C1E' : '#F2F2F7';
+
+  // Temporarily hide sticky nav so it doesn't double-render at top
+  const nav = document.querySelector('.nav');
+  const navPos = nav.style.position;
+  nav.style.position = 'relative';
+
+  html2canvas(document.body, {
+    scale: scale,
+    useCORS: true,
+    backgroundColor: bgColor,
+    logging: false,
+    scrollX: 0,
+    scrollY: 0,
+    windowWidth: document.body.scrollWidth,
+    windowHeight: document.body.scrollHeight,
+  }).then(canvas => {
+    nav.style.position = navPos;
+    const link = document.createElement('a');
+    link.download = `phishing-analysis-fullpage-${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    btn.classList.remove('loading');
+    btn.innerHTML = `<svg viewBox="0 0 18 18" fill="none"><rect x="2" y="2" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M5 9h8M9 5v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg> Export full page as image`;
+  }).catch(() => {
+    nav.style.position = navPos;
+    btn.classList.remove('loading');
+    btn.innerHTML = `<svg viewBox="0 0 18 18" fill="none"><rect x="2" y="2" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M5 9h8M9 5v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg> Export full page as image`;
+  });
+}
+</script>
+<style>@keyframes spin { to { transform: rotate(360deg); } }</style>
+</body>
+</html>

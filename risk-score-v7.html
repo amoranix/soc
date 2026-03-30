@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MITRE ATT&CK Risk Score - ESET Edition</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #F2F2F7;
+    --card: #FFFFFF;
+    --card2: #F9F9F9;
+    --border: rgba(60,60,67,0.13);
+    --text-primary: #1C1C1E;
+    --text-secondary: #6E6E73;
+    --text-tertiary: #AEAEB2;
+    --accent: #007AFF;
+    --green: #34C759;
+    --orange: #FF9500;
+    --red: #FF3B30;
+    --yellow: #FFCC00;
+    --separator: rgba(60,60,67,0.12);
+
+    --stage-access:     #007AFF;
+    --stage-execution:  #FF9500;
+    --stage-escalation: #AF52DE;
+    --stage-c2:         #FF3B30;
+    --stage-evasion:    #636366;
+    --stage-impact:     #1C1C1E;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1C1C1E;
+      --card: #2C2C2E;
+      --text-primary: #FFFFFF;
+      --text-secondary: #AEAEB2;
+      --border: rgba(255,255,255,0.1);
+      --stage-impact: #444;
+    }
+  }
+
+  body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif; background: var(--bg); color: var(--text-primary); padding-bottom: 60px; line-height: 1.4; }
+
+  .container { max-width: 800px; margin: 0 auto; padding: 20px 16px 0; }
+  
+  .nav {
+    background: rgba(242,242,247,0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 0.5px solid var(--separator);
+    padding: 16px 20px 14px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    .nav { background: rgba(28,28,30,0.85); }
+  }
+  .nav-icon {
+    width: 34px; height: 34px;
+    background: var(--red);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .nav-icon svg { width: 18px; height: 18px; }
+  .nav-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text-primary); }
+
+  .section-header {
+    font-size: 12px; font-weight: 700; color: var(--text-secondary);
+    text-transform: uppercase; margin: 25px 0 8px 5px; letter-spacing: 0.5px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  .card { background: var(--card); border-radius: 14px; border: 0.5px solid var(--border); overflow: hidden; margin-bottom: 15px; }
+  
+  .asset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--border); }
+  .input-group { background: var(--card); padding: 12px 15px; }
+  .input-group label { display: block; font-size: 10px; font-weight: 700; color: var(--accent); margin-bottom: 4px; text-transform: uppercase; }
+  .input-group input, .input-group select { width: 100%; border: none; background: transparent; color: var(--text-primary); font-size: 15px; outline: none; }
+
+  .ioc-row { display: flex; align-items: center; padding: 12px 15px; border-bottom: 0.5px solid var(--border); gap: 12px; }
+  .ioc-row:last-child { border-bottom: none; }
+  .ioc-info { flex: 1; }
+  .ioc-name { font-size: 15px; font-weight: 500; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .ioc-desc { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  
+  /* --- Risk & Stage Tags --- */
+  .risk-tag { font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; }
+  .risk-alto  { background: #FFECEB; color: var(--red); }
+  .risk-medio { background: #FFF4E6; color: var(--orange); }
+  .risk-bajo  { background: #EBF8EF; color: var(--green); }
+
+  .stage-tag { font-size: 8px; font-weight: 800; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; color: white; letter-spacing: 0.3px; }
+  .stage-access     { background: var(--stage-access); }
+  .stage-execution  { background: var(--stage-execution); }
+  .stage-escalation { background: var(--stage-escalation); }
+  .stage-c2         { background: var(--stage-c2); }
+  .stage-evasion    { background: var(--stage-evasion); }
+  .stage-impact     { background: var(--stage-impact); }
+
+  /* --- Toggle Switch --- */
+  .switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: #E5E5EA; border-radius: 24px; transition: 0.3s; cursor: pointer; }
+  .slider:before { content: ""; position: absolute; height: 20px; width: 20px; left: 2px; bottom: 2px; background: white; border-radius: 50%; transition: 0.3s; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+  input:checked + .slider { background: var(--accent); }
+  input:checked + .slider:before { transform: translateX(20px); }
+
+  /* --- Report View --- */
+  #report-view { background: var(--card); border-radius: 20px; padding: 30px; margin-top: 30px; display: none; border: 1px solid var(--border); position: relative; }
+  .report-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
+  .score-box { text-align: center; width: 110px; flex-shrink: 0; }
+  .score-circle { position: relative; width: 80px; height: 80px; margin: 0 auto; }
+  .score-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; }
+  .score-breakdown { display: flex; gap: 6px; justify-content: center; margin-top: 6px; flex-wrap: wrap; }
+  .score-pill { font-size: 9px; font-weight: 700; padding: 2px 7px; border-radius: 10px; background: var(--bg); color: var(--text-secondary); white-space: nowrap; }
+  .score-pill.boost { color: var(--green); }
+  .score-pill.override { color: var(--red); }
+
+  /* --- Attack Chain Visualization --- */
+  .chain-section { margin: 18px 0 6px; }
+  .chain-label { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 10px; letter-spacing: 0.4px; }
+  .chain-track { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .chain-node { padding: 5px 10px; border-radius: 8px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; display: flex; align-items: center; gap: 5px; transition: all 0.25s; }
+  .chain-node.active { color: white; }
+  .chain-node.inactive { background: #E5E5EA !important; color: var(--text-tertiary); }
+  @media (prefers-color-scheme: dark) {
+    .chain-node.inactive { background: #3A3A3C !important; }
+  }
+  .chain-node .node-count { font-size: 8px; background: rgba(255,255,255,0.25); border-radius: 10px; padding: 1px 5px; }
+  .chain-arrow { color: var(--text-tertiary); font-size: 13px; flex-shrink: 0; }
+
+  /* --- Boost Reasons --- */
+  .boost-card { background: var(--bg); border-radius: 10px; padding: 12px 14px; margin-top: 14px; }
+  .boost-card-title { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 8px; }
+  .boost-list { display: flex; gap: 6px; flex-wrap: wrap; }
+  .boost-chip { font-size: 10px; padding: 3px 8px; border-radius: 6px; background: #EBF8EF; color: var(--green); font-weight: 600; }
+  .boost-chip.warn { background: #FFF4E6; color: var(--orange); }
+
+  .asset-summary { background: var(--bg); border-radius: 10px; padding: 15px; margin: 20px 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; font-size: 12px; }
+  .summary-item b { display: block; color: var(--text-secondary); font-size: 9px; text-transform: uppercase; }
+
+  .findings-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+  .findings-table th { text-align: left; font-size: 11px; text-transform: uppercase; color: var(--text-secondary); padding: 8px 0; border-bottom: 2px solid var(--bg); }
+  .findings-table td { padding: 10px 0; border-bottom: 0.5px solid var(--bg); font-size: 13px; vertical-align: middle; }
+
+  .rec-card { background: var(--bg); border-radius: 12px; padding: 20px; margin-top: 25px; }
+  .rec-item { margin-bottom: 18px; font-size: 13px; display: flex; gap: 12px; }
+  .rec-num { color: var(--accent); font-weight: 800; font-size: 14px; flex-shrink: 0; }
+  .rec-list { margin-top: 6px; padding-left: 18px; list-style-type: disc; color: var(--text-secondary); }
+  .rec-list li { margin-bottom: 4px; }
+
+  .btn { padding: 16px; border-radius: 12px; border: none; font-weight: 700; cursor: pointer; transition: 0.2s; font-size: 15px; }
+  .btn-primary { background: var(--accent); color: white; width: 100%; }
+  .btn-reset { background: #E5E5EA; color: #1C1C1E; width: 120px; }
+  .btn-export { background: #1C1C1E; color: white; width: 100%; margin-top: 20px; }
+
+  .footer-credits { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); text-align: center; font-size: 11px; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .footer-credits img { height: 16px; width: auto; }
+
+  /* --- Score Formula Banner --- */
+  .formula-banner { background: linear-gradient(135deg, #1C1C1E, #3A3A3C); border-radius: 12px; padding: 12px 16px; margin: 4px 0 20px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .formula-part { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 6px; }
+  .formula-eq { color: rgba(255,255,255,0.5); font-size: 13px; }
+  .f-base { background: rgba(0,122,255,0.25); color: #64AEFF; }
+  .f-boost { background: rgba(52,199,89,0.25); color: #5ED67A; }
+  .f-override { background: rgba(255,59,48,0.25); color: #FF6961; }
+  .formula-desc { font-size: 10px; color: rgba(255,255,255,0.4); width: 100%; margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-icon">
+    <svg viewBox="0 0 18 18" fill="none"><path d="M9 2L15.5 5V9C15.5 12.5 12.5 15.5 9 16.5C5.5 15.5 2.5 12.5 2.5 9V5L9 2Z" stroke="white" stroke-width="1.6" stroke-linejoin="round"/><path d="M6.5 9L8.2 10.8L11.5 7" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </div>
+  <div>	
+    <div class="nav-title">MITRE ATT&CK Risk Score</div>
+    <div id="current-date" style="font-size: 12px; color: var(--text-secondary);"></div>
+  </div>
+</nav>
+
+<div class="container" id="capture-area">
+
+  <!-- Formula Banner -->
+  <div style="margin-top:20px;">
+    <div class="formula-banner">
+      <span class="formula-part f-base">Base Score</span>
+      <span class="formula-eq">+</span>
+      <span class="formula-part f-boost">Correlation Boost</span>
+      <span class="formula-eq">+</span>
+      <span class="formula-part f-override">Critical Override</span>
+      <span class="formula-eq">=</span>
+      <span style="font-size:12px;font-weight:800;color:white;">Risk Score</span>
+      <span class="formula-desc">Stage-Aware Risk Scoring · Cada IoC clasificado en una fase MITRE ATT&CK</span>
+    </div>
+  </div>
+
+  <div class="section-header">Identificación del Activo</div>
+  <div class="card">
+    <div class="asset-grid">
+      <div class="input-group"><label>Nombre del Equipo</label><input type="text" id="node-name" placeholder="Ej: SRV-SQL-PROD"></div>
+      <div class="input-group"><label>Tipo de Dispositivo</label><select id="node-type"><option>Estación de Trabajo (PC)</option><option>Servidor</option></select></div>
+      <div class="input-group"><label>Dirección IP</label><input type="text" id="node-ip" placeholder="192.168.10.x"></div>
+      <div class="input-group"><label>Compañía / Cliente</label><select id="node-company"><option value="" selected disabled hidden>- Indique la Compañia -</option><option>Alden</option><option>Dealer Geek</option><option>Doral Toyota</option><option>DSBC</option><option>Estabrook</option><option>SEAM</option><option>Wallace</option></select></div>
+    </div>
+  </div>
+
+  <div id="ioc-container"></div>
+
+  <div class="section-header">Comentarios del Analista</div>
+  <div class="card">
+    <textarea id="node-comments" style="width:100%; height:80px; border:none; padding:15px; outline:none; resize:none; font-family:inherit; font-size:14px;" placeholder="Ingrese observaciones técnicas adicionales..."></textarea>
+  </div>
+
+  <div style="display:flex; gap:10px; margin-top: 20px;">
+    <button class="btn btn-primary" onclick="generateAudit()">Generar Informe de Auditoría</button>
+    <button class="btn btn-reset" onclick="resetForm()">Reiniciar</button>
+  </div>
+
+  <!-- ===== REPORT ===== -->
+  <div id="report-view">
+    <div style="display:flex;align-items:center;gap:10px;padding-bottom:18px;border-bottom:0.5px solid var(--separator);margin-bottom:18px;">
+        <div style="width:36px;height:36px;background:#FF3B30;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 2L17 5.5V9c0 4-3.2 7-7 8C3.2 16 0 13 0 9V5.5L10 2z" stroke="white" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 10l2 2 4-4" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div>
+          <div style="font-size:15px;font-weight:700;color:var(--text-primary);letter-spacing:-0.2px;">MITRE ATT&CK Risk Alert</div>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:1px;">DealerGeek Security Services · Stage-Aware Scoring</div>
+        </div>
+    </div>
+
+    <div class="report-header">
+      <div>
+        <h1 style="font-size: 24px; font-weight: 800;">Evaluación de Riesgo</h1>
+        <p style="font-size: 12px; color: var(--text-secondary);" id="rep-timestamp"></p>
+      </div>
+      <div class="score-box">
+        <div class="score-circle">
+          <svg viewBox="0 0 80 80" style="transform: rotate(-90deg); width:80px; height:80px;">
+            <circle cx="40" cy="40" r="35" fill="none" stroke="#E5E5EA" stroke-width="8"/>
+            <circle id="rep-ring" cx="40" cy="40" r="35" fill="none" stroke="#007AFF" stroke-width="8" stroke-dasharray="219.9" stroke-dashoffset="219.9" stroke-linecap="round"/>
+          </svg>
+          <div class="score-text" id="rep-score">0%</div>
+        </div>
+        <div class="score-breakdown" id="rep-score-breakdown"></div>
+      </div>
+    </div>
+
+    <!-- Attack Chain -->
+    <div class="chain-section">
+      <div class="chain-label">Cadena de Ataque Detectada</div>
+      <div class="chain-track" id="rep-chain"></div>
+    </div>
+
+    <!-- Boost Reasons -->
+    <div class="boost-card" id="rep-boost-card" style="display:none;">
+      <div class="boost-card-title">Correlation Boost — Factores activos</div>
+      <div class="boost-list" id="rep-boost-list"></div>
+    </div>
+
+    <div class="asset-summary">
+      <div class="summary-item"><b>Dispositivo</b><span id="rep-name"></span></div>
+      <div class="summary-item"><b>Tipo</b><span id="rep-type"></span></div>
+      <div class="summary-item"><b>IP Address</b><span id="rep-ip"></span></div>
+      <div class="summary-item"><b>Compañía</b><span id="rep-company"></span></div>
+    </div>
+
+    <table class="findings-table">
+      <thead>
+        <tr>
+          <th>Indicador Detectado</th>
+          <th>Fase</th>
+          <th style="text-align:right">Severidad</th>
+        </tr>
+      </thead>
+      <tbody id="rep-findings-body"></tbody>
+    </table>
+
+    <div class="rec-card">
+      <h3 style="font-size: 14px; font-weight: 800; margin-bottom: 15px; text-transform: uppercase;">Prioridades de Mitigación</h3>
+      <div id="rep-recs"></div>
+    </div>
+
+    <div id="rep-comment-section" style="margin-top:20px; padding-top:15px; border-top: 1px solid var(--separator);">
+      <b style="font-size: 10px; color: var(--accent); text-transform: uppercase;">Notas del Especialista:</b>
+      <p id="rep-comment-text" style="font-size: 13px; font-style: italic; margin-top:5px;"></p>
+    </div>
+
+    <div class="footer-credits" id="powered-by-dealer">
+      <span>Powered by</span>
+      <img id="dealer-geek-logo" alt="DealerGeek">
+      <span>DealerGeek</span>
+    </div>
+
+    <button class="btn btn-export" onclick="exportAudit()">Exportar Auditoría Técnica (.JPG)</button>
+  </div>
+</div>
+
+<script>
+  const DEALER_GEEK_LOGO_BASE64 = "data:image/jpeg;base64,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";
+
+  // ─── Stage Metadata ─────────────────────────────────────────────────────────
+  const STAGE_META = {
+    access:     { label: "Acceso",    color: "#007AFF", icon: "🔑", ta: "TA0001" },
+    execution:  { label: "Ejecución", color: "#FF9500", icon: "⚡",  ta: "TA0002/3" },
+    escalation: { label: "Escalada",  color: "#AF52DE", icon: "⬆",  ta: "TA0004" },
+    c2:         { label: "C2",        color: "#FF3B30", icon: "📡", ta: "TA0011" },
+    evasion:    { label: "Evasión",   color: "#636366", icon: "🕵",  ta: "TA0005" },
+    impact:     { label: "Impacto",   color: "#1C1C1E", icon: "💥", ta: "TA0040" }
+  };
+
+  const STAGE_ORDER = ["access", "execution", "escalation", "c2", "evasion", "impact"];
+
+  // ─── IOC Data ────────────────────────────────────────────────────────────────
+  const MITRE_DATA = [
+    {
+      cat: "Acceso Inicial (TA0001)",
+      stage: "access",
+      iocs: [
+        {
+          n: "Fuerza Bruta RDP (3389)", stage: "access", w: 42, r: "Alto",
+          d: "Intentos fallidos masivos desde IP externa.",
+          recs: [
+            "Deshabilitar el acceso RDP directo desde Internet; utilizar VPN con MFA.",
+            "Implementar políticas de bloqueo de cuenta tras 3-5 intentos fallidos.",
+            "Cambiar el puerto RDP por defecto y restringir acceso por lista blanca de IPs."
+          ]
+        },
+        {
+          n: "Ataque de Fuerza Bruta", stage: "access", w: 45, r: "Alto",
+          d: "Intentos de acceso por fuerza bruta a puertos expuestos.",
+          recs: [
+            "Implementar bloqueos por GeoIP en el firewall.",
+            "Implementar fail2ban o bloqueo automático de IPs.",
+            "Reforzar seguridad en aplicativos mediante pentesting."
+          ]
+        },
+        {
+          n: "Puertos Expuestos (WAN)", stage: "access", w: 30, r: "Medio",
+          d: "Puertos de administración visibles desde Internet.",
+          recs: [
+            "Cerrar puertos SMB/RDP/SQL en el borde de la red.",
+            "Desactivar protocolos obsoletos.",
+            "Forzar autenticación en el protocolo."
+          ]
+        }
+      ]
+    },
+    {
+      cat: "Ejecución y Persistencia (TA0002/TA0003)",
+      stage: "execution",
+      iocs: [
+        {
+          n: "Inyección de Código (HIPS)", stage: "execution", w: 50, r: "Alto",
+          d: "Intento de inyección en lsass.exe o svchost.",
+          recs: [
+            "Ejecutar volcado de memoria del proceso afectado para análisis forense.",
+            "Reiniciar el sistema para limpiar inyecciones residentes en RAM.",
+            "Asegurar que las reglas de protección de ESET HIPS estén en modo automático/estricto."
+          ]
+        },
+        {
+          n: "Ejecución de Script Malicioso", stage: "execution", w: 25, r: "Medio",
+          d: "Ejecución de script malicioso detectada.",
+          recs: [
+            "Obtener la valoración del script o ejecutable en VirusTotal.",
+            "Auditar y eliminar scripts desconocidos o con mala reputación."
+          ]
+        },
+        {
+          n: "Tareas Programadas Maliciosas", stage: "execution", w: 20, r: "Medio",
+          d: "Tarea nueva con ejecución de scripts ocultos.",
+          recs: [
+            "Obtener la valoración del script o ejecutable en VirusTotal.",
+            "Auditar y eliminar tareas programadas desconocidas."
+          ]
+        },
+        {
+          n: "Persistencia en Registro", stage: "execution", w: 25, r: "Medio",
+          d: "Modificación en llaves Run/RunOnce.",
+          recs: [
+            "Limpiar entradas de autorun no firmadas digitalmente.",
+            "Revisar las llaves Run/RunOnce con Autoruns de Sysinternals."
+          ]
+        },
+        {
+          n: "Ejecución desde %Temp%", stage: "execution", w: 20, r: "Medio",
+          d: "Procesos corriendo desde carpetas temporales.",
+          recs: [
+            "Auditar instaladores que usen directorios temporales.",
+            "Validar que los procesos sean confiables.",
+            "Eliminar aplicaciones o ejecutables en estas rutas."
+          ]
+        },
+        {
+          n: "Sin Firma Digital Validada", stage: "execution", w: 20, r: "Medio",
+          d: "Procesos activos de origen desconocido.",
+          recs: [
+            "Implementar política de ejecución de solo software firmado.",
+            "Validar firma SHA en VirusTotal.",
+            "Eliminar software de procedencia dudosa no requerido."
+          ]
+        },
+        {
+          n: "Baja Reputación LiveGrid", stage: "execution", w: 15, r: "Bajo",
+          d: "Binario visto en muy pocos equipos globalmente.",
+          recs: [
+            "Enviar muestra a Sandbox para análisis dinámico."
+          ]
+        },
+        {
+          n: "Software Instalado No Permitido", stage: "execution", w: 20, r: "Medio",
+          d: "Detección de software instalado no permitido.",
+          recs: [
+            "Investigar con los administradores si está permitido.",
+            "Desinstalar software no requerido.",
+            "Implementar lista blanca de aplicaciones probadas."
+          ]
+        }
+      ]
+    },
+    {
+      cat: "Escalada de Privilegios (TA0004)",
+      stage: "escalation",
+      iocs: [
+        {
+          n: "Explotación Local (LPE)", stage: "escalation", w: 45, r: "Alto",
+          d: "Intento de escalada a privilegios SYSTEM.",
+          recs: [
+            "Aplicar parches de seguridad críticos de Windows (KB) pendientes.",
+            "Auditar privilegios de cuentas locales y deshabilitar usuarios innecesarios.",
+            "Monitorear eventos de creación de procesos con privilegios elevados."
+          ]
+        },
+        {
+          n: "Herramientas de Hacking", stage: "escalation", w: 47, r: "Alto",
+          d: "Detección de Mimikatz, PCHunter o similares.",
+          recs: [
+            "Eliminar inmediatamente los binarios de herramientas no autorizadas.",
+            "Realizar una rotación completa de contraseñas de dominio/locales.",
+            "Revisar logs de acceso a procesos sensibles (lsass) en el visor de eventos."
+          ]
+        }
+      ]
+    },
+    {
+      cat: "Comando y Control (TA0011)",
+      stage: "c2",
+      iocs: [
+        {
+          n: "Troyano de Acceso Remoto (RAT)", stage: "c2", w: 55, r: "Alto",
+          d: "Herramienta C2 detectada en memoria.",
+          recs: [
+            "Terminar procesos sospechosos y eliminar persistencia en registro/servicios.",
+            "Revocar certificados comprometidos y cambiar credenciales de administrador.",
+            "Realizar un escaneo completo con ESET en modo seguro."
+          ]
+        },
+        {
+          n: "Conexión C2 (Botnet)", stage: "c2", w: 55, r: "Alto",
+          d: "Beaconing hacia IP con mala reputación.",
+          recs: [
+            "Bloquear la IP/Dominio de destino en el Firewall perimetral y local.",
+            "Identificar el binario responsable de la comunicación saliente.",
+            "Verificar otros activos en la red en busca de conexiones similares."
+          ]
+        },
+        {
+          n: "Túnel DNS Detectado", stage: "c2", w: 45, r: "Alto",
+          d: "Exfiltración de datos vía puerto 53 UDP.",
+          recs: [
+            "Implementar inspección DNS profunda (DPI) para detectar tráfico anómalo.",
+            "Restringir consultas DNS salientes solo a servidores corporativos autorizados.",
+            "Monitorear picos de tráfico inusuales en protocolos no comunes."
+          ]
+        },
+        {
+          n: "Beaconing HTTPS Atípico", stage: "c2", w: 30, r: "Medio",
+          d: "Tráfico cifrado recurrente a dominios nuevos.",
+          recs: [
+            "Analizar el certificado SSL del destino sospechoso.",
+            "Revisar frecuencia y patrón de las conexiones salientes."
+          ]
+        },
+        {
+          n: "Escaneo Interno Activo", stage: "c2", w: 25, r: "Medio",
+          d: "Barrido de puertos hacia red local — movimiento lateral.",
+          recs: [
+            "Segmentar la red y aplicar microsegmentación.",
+            "Auditar el software de escaneo hallado en el equipo."
+          ]
+        }
+      ]
+    },
+    {
+      cat: "Evasión de Defensa (TA0005)",
+      stage: "evasion",
+      iocs: [
+        {
+          n: "Desactivación de Seguridad", stage: "evasion", w: 55, r: "Alto",
+          d: "Intento de pausar ESET o Windows Defender.",
+          recs: [
+            "Habilitar la protección de configuración mediante contraseña en ESET.",
+            "Activar el módulo de 'Self-Defense' para proteger procesos críticos.",
+            "Investigar si la acción fue realizada por un usuario con privilegios o un script."
+          ]
+        },
+        {
+          n: "Ofuscación de Binario o Script", stage: "evasion", w: 30, r: "Medio",
+          d: "Código empaquetado para evadir análisis.",
+          recs: [
+            "Bloquear ejecución de archivos altamente ofuscados.",
+            "Analizar con herramientas de deobfuscación (CyberChef, PEStudio)."
+          ]
+        }
+      ]
+    },
+    {
+      cat: "Impacto (TA0040)",
+      stage: "impact",
+      iocs: [
+        {
+          n: "Ransomware Activo", stage: "impact", w: 100, r: "Alto",
+          d: "Cifrado de archivos en tiempo real detectado. Override Crítico.",
+          recs: [
+            "Aislar inmediatamente el host de la red para detener la propagación.",
+            "Identificar y cerrar procesos de cifrado activos (vssadmin, bcdedit).",
+            "Restaurar sistemas afectados desde backups desconectados (offline)."
+          ]
+        }
+      ]
+    }
+  ];
+
+  // ─── Stage-Aware Scoring ─────────────────────────────────────────────────────
+  function calculateStageAwareScore(selectedItems) {
+    // 1. Critical Override: cualquier IoC de impacto → 100 inmediato
+    if (selectedItems.some(item => item.stage === 'impact')) {
+      return {
+        score: 100, base: 100, boost: 0, override: true,
+        stagesHit: new Set(['impact']),
+        boostReasons: []
+      };
+    }
+
+    if (selectedItems.length === 0) {
+      return { score: 0, base: 0, boost: 0, override: false, stagesHit: new Set(), boostReasons: [] };
+    }
+
+    // 2. Base Score (capped at 90 — espacio para boost)
+    const rawBase = selectedItems.reduce((acc, curr) => acc + curr.w, 0);
+    const base = Math.min(rawBase, 90);
+
+    const stagesHit = new Set(selectedItems.map(i => i.stage));
+    const has = s => stagesHit.has(s);
+    let boost = 0;
+    const boostReasons = [];
+
+    // 3. Correlation Boost — cadena de ataque inter-etapa
+    if (has('access') && has('execution')) {
+      boost += 5; boostReasons.push('Acceso → Ejecución +5');
+    }
+    if (has('execution') && has('escalation')) {
+      boost += 8; boostReasons.push('Ejecución → Escalada +8');
+    }
+    if (has('escalation') && has('c2')) {
+      boost += 12; boostReasons.push('Escalada → C2 +12');
+    }
+    if (has('c2') && has('evasion')) {
+      boost += 6; boostReasons.push('C2 + Evasión +6');
+    }
+    if (has('access') && has('c2')) {
+      boost += 5; boostReasons.push('Acceso + C2 +5');
+    }
+
+    // Multi-stage bonus
+    const stageCount = stagesHit.size;
+    if (stageCount >= 5) {
+      boost += 20; boostReasons.push(`Cadena completa (${stageCount} etapas) +20`);
+    } else if (stageCount === 4) {
+      boost += 15; boostReasons.push(`Multi-etapa (${stageCount} etapas) +15`);
+    } else if (stageCount === 3) {
+      boost += 8;  boostReasons.push(`Multi-etapa (3 etapas) +8`);
+    } else if (stageCount === 2) {
+      boost += 3;  boostReasons.push(`Bi-etapa +3`);
+    }
+
+    // Concentración en etapas críticas
+    const c2Count = selectedItems.filter(i => i.stage === 'c2').length;
+    if (c2Count >= 2) {
+      boost += 8; boostReasons.push(`C2 multi-vector (×${c2Count}) +8`);
+    }
+    const escCount = selectedItems.filter(i => i.stage === 'escalation').length;
+    if (escCount >= 2) {
+      boost += 8; boostReasons.push(`Escalada multi-vector (×${escCount}) +8`);
+    }
+    const evasionCount = selectedItems.filter(i => i.stage === 'evasion').length;
+    if (evasionCount >= 2) {
+      boost += 5; boostReasons.push(`Evasión multi-vector (×${evasionCount}) +5`);
+    }
+
+    const score = Math.min(base + boost, 100);
+    return { score, base, boost, override: false, stagesHit, boostReasons };
+  }
+
+  // ─── Render IOC List ─────────────────────────────────────────────────────────
+  window.addEventListener('DOMContentLoaded', () => {
+    const logoImg = document.getElementById('dealer-geek-logo');
+    if (logoImg) logoImg.src = DEALER_GEEK_LOGO_BASE64;
+    document.getElementById('current-date').innerText = new Date().toLocaleDateString();
+
+    const iocContainer = document.getElementById('ioc-container');
+    MITRE_DATA.forEach((group, gIdx) => {
+      const sm = STAGE_META[group.stage];
+      let html = `
+        <div class="section-header">
+          <span class="section-dot" style="background:${sm.color}"></span>
+          ${group.cat}
+        </div>
+        <div class="card">`;
+      group.iocs.forEach((ioc, iIdx) => {
+        const stageMeta = STAGE_META[ioc.stage];
+        html += `
+          <div class="ioc-row">
+            <div class="ioc-info">
+              <div class="ioc-name">
+                ${ioc.n}
+                <span class="risk-tag risk-${ioc.r.toLowerCase()}">${ioc.r}</span>
+                <span class="stage-tag stage-${ioc.stage}">${stageMeta.label}</span>
+              </div>
+              <div class="ioc-desc">${ioc.d}</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" class="ioc-check" data-g="${gIdx}" data-i="${iIdx}">
+              <span class="slider"></span>
+            </label>
+          </div>`;
+      });
+      html += `</div>`;
+      iocContainer.innerHTML += html;
+    });
+  });
+
+  // ─── Generate Audit ──────────────────────────────────────────────────────────
+  function generateAudit() {
+    const selected = [];
+    document.querySelectorAll('.ioc-check').forEach(check => {
+      if (check.checked) {
+        selected.push(MITRE_DATA[check.dataset.g].iocs[check.dataset.i]);
+      }
+    });
+
+    const result = calculateStageAwareScore(selected);
+
+    // Timestamps & asset info
+    document.getElementById('rep-timestamp').innerText = "Informe generado: " + new Date().toLocaleString();
+    document.getElementById('rep-name').innerText    = document.getElementById('node-name').value    || 'Asset_Sin_Nombre';
+    document.getElementById('rep-type').innerText    = document.getElementById('node-type').value;
+    document.getElementById('rep-ip').innerText      = document.getElementById('node-ip').value      || 'N/A';
+    document.getElementById('rep-company').innerText = document.getElementById('node-company').value || 'Interno';
+
+    // Score ring
+    document.getElementById('rep-score').innerText = result.score + "%";
+    const ring = document.getElementById('rep-ring');
+    const circumference = 219.9;
+    ring.style.strokeDashoffset = circumference - (circumference * result.score / 100);
+    ring.style.stroke = result.score > 70 ? '#FF3B30' : (result.score > 30 ? '#FF9500' : '#34C759');
+
+    // Score breakdown pills
+    if (result.override) {
+      document.getElementById('rep-score-breakdown').innerHTML =
+        `<span class="score-pill override">Override Crítico</span>`;
+    } else {
+      document.getElementById('rep-score-breakdown').innerHTML =
+        `<span class="score-pill">Base ${result.base}</span>` +
+        (result.boost > 0 ? `<span class="score-pill boost">+${result.boost} boost</span>` : '');
+    }
+
+    // ── Attack Chain Visualization ──
+    const chainHTML = STAGE_ORDER.map((s, i) => {
+      const sm = STAGE_META[s];
+      const isActive = result.stagesHit.has(s);
+      const count = selected.filter(item => item.stage === s).length;
+      return `
+        <div class="chain-node ${isActive ? 'active' : 'inactive'}" style="background:${sm.color}">
+          <span>${sm.icon} ${sm.label}</span>
+          ${isActive ? `<span class="node-count">${count}</span>` : ''}
+        </div>
+        ${i < STAGE_ORDER.length - 1 ? '<span class="chain-arrow">→</span>' : ''}`;
+    }).join('');
+    document.getElementById('rep-chain').innerHTML = chainHTML;
+
+    // ── Boost Reasons ──
+    const boostCard = document.getElementById('rep-boost-card');
+    const boostList  = document.getElementById('rep-boost-list');
+    if (result.boostReasons.length > 0) {
+      boostList.innerHTML = result.boostReasons.map(r =>
+        `<span class="boost-chip">${r}</span>`
+      ).join('');
+      boostCard.style.display = 'block';
+    } else {
+      boostCard.style.display = 'none';
+    }
+
+    // ── Findings Table ──
+    document.getElementById('rep-findings-body').innerHTML = selected.map(s => {
+      const sm = STAGE_META[s.stage];
+      return `
+        <tr>
+          <td>${s.n}</td>
+          <td><span class="stage-tag stage-${s.stage}">${sm.label}</span></td>
+          <td style="text-align:right"><span class="risk-tag risk-${s.r.toLowerCase()}">${s.r}</span></td>
+        </tr>`;
+    }).join('') || '<tr><td colspan="3" style="color:var(--text-secondary);font-size:13px;">No se detectaron IoCs críticos.</td></tr>';
+
+    // ── Recommendations ──
+    document.getElementById('rep-recs').innerHTML = selected.map((r, i) => {
+      const sm = STAGE_META[r.stage];
+      return `
+        <div class="rec-item">
+          <span class="rec-num">0${i + 1}</span>
+          <div>
+            <span class="stage-tag stage-${r.stage}" style="margin-right:6px;">${sm.label}</span>
+            <b style="color:var(--text-primary)">${r.n}:</b>
+            <ul class="rec-list">
+              ${r.recs.map(text => `<li>${text}</li>`).join('')}
+            </ul>
+          </div>
+        </div>`;
+    }).join('') || '<p style="font-size:13px; color:var(--text-secondary)">Mantener monitoreo preventivo y políticas de EDR actualizadas.</p>';
+
+    // ── Analyst Comments ──
+    const comments = document.getElementById('node-comments').value;
+    const commentSection = document.getElementById('rep-comment-section');
+    if (comments && comments.trim() !== "") {
+      commentSection.style.display = 'block';
+      document.getElementById('rep-comment-text').innerText = comments;
+    } else {
+      commentSection.style.display = 'none';
+    }
+
+    document.getElementById('report-view').style.display = 'block';
+    document.getElementById('report-view').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  // ─── Reset ───────────────────────────────────────────────────────────────────
+  function resetForm() {
+    document.querySelectorAll('input').forEach(i => {
+      if (i.type === 'checkbox') i.checked = false;
+      else if (i.type !== 'button') i.value = '';
+    });
+    document.getElementById('node-comments').value = '';
+    document.getElementById('report-view').style.display = 'none';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ─── Export ──────────────────────────────────────────────────────────────────
+  function exportAudit() {
+    const report = document.getElementById('report-view');
+    const assetName = document.getElementById('node-name').value || 'Auditoria';
+    const btn = document.querySelector('.btn-export');
+    btn.style.display = 'none';
+    html2canvas(report, { scale: 2, backgroundColor: '#ffffff', logging: false }).then(canvas => {
+      btn.style.display = 'block';
+      const link = document.createElement('a');
+      link.download = `Reporte_${assetName}_MITRE.jpg`;
+      link.href = canvas.toDataURL('image/jpeg', 0.92);
+      link.click();
+    }).catch(() => { btn.style.display = 'block'; });
+  }
+</script>
+
+</body>
+</html>
